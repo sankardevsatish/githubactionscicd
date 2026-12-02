@@ -2,8 +2,11 @@ name: Build, test and push to ACR
 
 # Runs on every push to any branch (including the push a merge makes to main)
 # and on pull requests into main.
-# Other branches and pull requests: build and test only.
-# main: build, test, then push the tested image to Azure Container Registry.
+#
+#   Build  ->  Test  ->  Push to ACR
+#
+# Other branches and pull requests: Build and Test only.
+# main: all three stages. Push uploads the exact image that Test checked.
 on:
   push:
     branches: ["**"]
@@ -13,7 +16,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write # lets azure/login use OIDC, so no Azure password is stored
 
 concurrency:
   group: docker-acr-${{ github.ref }}
@@ -21,12 +23,14 @@ concurrency:
 
 env:
   IMAGE_NAME: kanyakumari-tourism
-  LOCAL_IMAGE: kanyakumari-tourism:test
+  LOCAL_IMAGE: kanyakumari-tourism:ci
+  IMAGE_ARTIFACT: docker-image
 
 jobs:
-  docker:
+  build:
+    name: Build image
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -36,10 +40,34 @@ jobs:
       - name: Build image
         run: docker build --tag "$LOCAL_IMAGE" ./static-site
 
+      - name: Save image to a file
+        run: docker save "$LOCAL_IMAGE" | gzip > image.tar.gz
+
+      - name: Upload image for the next stages
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.IMAGE_ARTIFACT }}
+          path: image.tar.gz
+          retention-days: 1
+
+  test:
+    name: Test image
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download image
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.IMAGE_ARTIFACT }}
+
+      - name: Load image
+        run: gunzip -c image.tar.gz | docker load
+
       - name: Start container
         run: docker run --detach --name site --publish 8080:8000 "$LOCAL_IMAGE"
 
-      - name: Test container
+      - name: Test website
         env:
           BASE_URL: http://localhost:8080
         run: |
@@ -75,8 +103,17 @@ jobs:
         if: always()
         run: docker rm --force site || true
 
+  push:
+    name: Push to ACR
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # lets azure/login use OIDC, so no Azure password is stored
+    steps:
       - name: Check ACR settings
-        if: github.ref == 'refs/heads/main'
         env:
           ACR_NAME: ${{ vars.ACR_NAME }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -92,16 +129,22 @@ jobs:
           done
           exit "$missing"
 
+      - name: Download tested image
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.IMAGE_ARTIFACT }}
+
+      - name: Load image
+        run: gunzip -c image.tar.gz | docker load
+
       - name: Sign in to Azure
-        if: github.ref == 'refs/heads/main'
         uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Push tested image to ACR
-        if: github.ref == 'refs/heads/main'
+      - name: Push image to ACR
         env:
           ACR_NAME: ${{ vars.ACR_NAME }}
         run: |
