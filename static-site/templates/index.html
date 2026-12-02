@@ -1,0 +1,64 @@
+{% from "_art.html" import art %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Visit Kanyakumari: top tourist attractions and tips for planning a trip.">
+  <title>Kanyakumari Tourism</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="hero">
+    <header>
+      <strong>Kanyakumari Tourism</strong>
+      <nav><a href="#attractions">Attractions</a><a href="#plan">Plan your visit</a></nav>
+    </header>
+    <div class="welcome">
+      <p class="tamil" lang="ta">கன்னியாகுமரி</p>
+      <h1>Welcome to Kanyakumari</h1>
+      <p>The southern tip of mainland India, where three seas meet.</p>
+      <a class="button" href="#attractions">See top attractions</a>
+    </div>
+    <svg class="scene" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <circle cx="600" cy="200" r="110" class="sun"/>
+      <g class="rocks">
+        <path d="M290 222l50-36h220l50 36z"/><path d="M380 186v-34h130v34zM370 152h150l-12-12H382zM408 140c0-22 14-32 37-52 23 20 37 30 37 52z"/>
+        <path d="M690 222l20-44h130l20 44z"/><path d="M740 178v-14h70v14zM752 164l8-92c1-9 7-12 15-12s14 3 15 12l8 92z"/><circle cx="775" cy="46" r="14"/><path d="M786 76l24-24 6 6-26 32z"/>
+        <path d="M545 184h175v7H545z"/><path d="M545 186Q632 110 720 186" fill="none" stroke="currentColor" stroke-width="6"/>
+      </g>
+      <path class="sea" d="M0 218q25-10 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0v42H0z"/>
+    </svg>
+  </div>
+
+  <main>
+    <section id="attractions">
+      <h2>Top tourist attractions</h2>
+      <div class="cards">
+        {% for place in attractions %}
+        <article>
+          {{ art(place.art) }}
+          <div class="body">
+            <h3>{{ place.name }}</h3>
+            <p class="where">{{ place.where }}</p>
+            <p>{{ place.text }}</p>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section id="plan">
+      <h2>Plan your visit</h2>
+      <dl>
+        <div><dt>Best time</dt><dd>October to March, when the weather is milder.</dd></div>
+        <div><dt>By train</dt><dd>Kanyakumari has its own railway station. Nagercoil Junction is the nearest larger stop.</dd></div>
+        <div><dt>By air</dt><dd>Thiruvananthapuram International Airport in Kerala is the nearest major airport.</dd></div>
+        <div><dt>Ferries</dt><dd>Boats to the rock depend on sea conditions. Check timings locally on the day.</dd></div>
+      </dl>
+    </section>
+  </main>
+  <footer>Kanyakumari, Tamil Nadu, India. Confirm opening hours before you travel.</footer>
+</body>
+</html>

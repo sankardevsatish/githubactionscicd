@@ -1,0 +1,28 @@
+{% macro art(kind) %}
+<svg class="art" viewBox="0 0 320 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <rect width="320" height="150" class="sky"/>
+  {% if kind == "sunset" %}
+  <circle cx="160" cy="108" r="44" class="sun"/>
+  {% else %}
+  <circle cx="252" cy="44" r="18" class="sun"/>
+  {% endif %}
+  <g class="shape">
+  {% if kind == "memorial" %}
+    <path d="M50 122l26-22h150l36 22z"/><path d="M102 100V76h86v24zM96 76h98l-8-8h-82zM122 68c0-14 8-20 23-32 15 12 23 18 23 32z"/>
+  {% elif kind == "statue" %}
+    <path d="M112 122l10-30h76l10 30z"/><path d="M138 92V82h44v10zM146 82l4-40c1-6 5-8 10-8s9 2 10 8l4 40z"/><circle cx="160" cy="25" r="9"/><path d="M168 44l14-14 4 4-15 18z"/>
+  {% elif kind == "bridge" %}
+    <path d="M0 122l8-34h52l18 34zM242 122l18-34h52l8 34z"/><path d="M50 92h220v6H50z"/><path d="M50 92Q160-8 270 92" fill="none" stroke="currentColor" stroke-width="6"/><path d="M90 64v30M125 47v46M160 42v50M195 47v46M230 64v30" stroke="currentColor" stroke-width="2"/>
+  {% elif kind == "temple" %}
+    <path d="M96 122V100h128v22zM104 98V84h112v14zM113 82V68h94v14zM122 66V52h76v14zM131 50V38h58v12zM138 36q22-20 44 0z"/>
+  {% elif kind == "dome" %}
+    <path d="M70 122V88h180v34zM64 88h192v-7H64zM128 81c0-20 12-28 32-44 20 16 32 24 32 44zM82 81V62l9-14 9 14v19zM220 81V62l9-14 9 14v19z"/>
+  {% elif kind == "fort" %}
+    <path d="M30 122V76h16V64h16v12h18V64h16v12h18V64h16v12h18V64h16v12h18V64h16v12h18V64h16v12h18V64h16v58z"/><path d="M48 64V34l26 10-26 10z"/>
+  {% elif kind == "palace" %}
+    <path d="M52 122V98h216v24zM36 98l30-24h188l30 24zM100 74V62h120v12zM88 62l30-24h84l30 24z"/>
+  {% endif %}
+  </g>
+  <path class="sea" d="M0 120q20-8 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0v30H0z"/>
+</svg>
+{% endmacro %}

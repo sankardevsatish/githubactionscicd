@@ -1,0 +1,115 @@
+name: Build, test and push to ACR
+
+# Runs on every push to any branch (including the push a merge makes to main)
+# and on pull requests into main.
+# Other branches and pull requests: build and test only.
+# main: build, test, then push the tested image to Azure Container Registry.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets azure/login use OIDC, so no Azure password is stored
+
+concurrency:
+  group: docker-acr-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  IMAGE_NAME: kanyakumari-tourism
+  LOCAL_IMAGE: kanyakumari-tourism:test
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build --tag "$LOCAL_IMAGE" ./static-site
+
+      - name: Start container
+        run: docker run --detach --name site --publish 8080:8000 "$LOCAL_IMAGE"
+
+      - name: Test container
+        env:
+          BASE_URL: http://localhost:8080
+        run: |
+          set -euo pipefail
+
+          echo "Waiting for the site to start"
+          curl --silent --show-error --fail --output /dev/null --max-time 5 \
+            --retry 20 --retry-delay 1 --retry-all-errors "$BASE_URL/health"
+
+          echo "Health endpoint reports ok"
+          curl -fsS "$BASE_URL/health" | grep '"status":"ok"'
+
+          echo "Home page has the heading and attraction cards"
+          page="$(curl -fsS "$BASE_URL/")"
+          grep -F "Welcome to Kanyakumari" <<< "$page"
+          grep -F "Vivekananda Rock Memorial" <<< "$page"
+
+          echo "Stylesheet loads"
+          curl -fsS --output /dev/null "$BASE_URL/static/style.css"
+
+          echo "Unknown pages return 404"
+          code="$(curl -s --output /dev/null --write-out '%{http_code}' "$BASE_URL/missing")"
+          test "$code" = "404"
+
+      - name: Check container runs as non-root
+        run: test "$(docker exec site id -u)" != "0"
+
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs site || true
+
+      - name: Remove test container
+        if: always()
+        run: docker rm --force site || true
+
+      - name: Check ACR settings
+        if: github.ref == 'refs/heads/main'
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          missing=0
+          for name in ACR_NAME AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set in the repository's Actions settings"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Sign in to Azure
+        if: github.ref == 'refs/heads/main'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Push tested image to ACR
+        if: github.ref == 'refs/heads/main'
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+        run: |
+          set -euo pipefail
+          az acr login --name "$ACR_NAME"
+          image="$ACR_NAME.azurecr.io/$IMAGE_NAME"
+          for tag in "$GITHUB_SHA" latest; do
+            docker tag "$LOCAL_IMAGE" "$image:$tag"
+            docker push "$image:$tag"
+          done
+          echo "Pushed \`$image:$GITHUB_SHA\` and \`$image:latest\`" >> "$GITHUB_STEP_SUMMARY"
