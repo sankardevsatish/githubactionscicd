@@ -129,13 +129,21 @@ jobs:
           done
           exit "$missing"
 
-      - name: Download tested image
-        uses: actions/download-artifact@v8
+      # The image is pushed for two CPU types so it runs everywhere:
+      #   linux/amd64  Intel/AMD machines, GitHub runners, most cloud VMs
+      #   linux/arm64  Apple Silicon Macs (e.g. minikube) and ARM servers
+      # Build and Test above check the amd64 image; this step rebuilds the
+      # same commit for both platforms (ARM through QEMU emulation).
+      - name: Check out code
+        uses: actions/checkout@v7
         with:
-          name: ${{ env.IMAGE_ARTIFACT }}
+          persist-credentials: false
 
-      - name: Load image
-        run: gunzip -c image.tar.gz | docker load
+      - name: Set up QEMU for ARM builds
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Sign in to Azure
         uses: azure/login@v3
@@ -157,12 +165,14 @@ jobs:
           az acr login --name "$ACR_NAME"
           image="$ACR_NAME.azurecr.io/$IMAGE_NAME"
           release_tag="main-$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
-          for tag in "$release_tag" "$GITHUB_SHA" latest; do
-            docker tag "$LOCAL_IMAGE" "$image:$tag"
-            docker push "$image:$tag"
-          done
+          docker buildx build ./static-site \
+            --platform linux/amd64,linux/arm64 \
+            --tag "$image:$release_tag" \
+            --tag "$image:$GITHUB_SHA" \
+            --tag "$image:latest" \
+            --push
           {
-            echo "Pushed:"
+            echo "Pushed for linux/amd64 and linux/arm64:"
             echo "- \`$image:$release_tag\` (Flux deploys this one)"
             echo "- \`$image:$GITHUB_SHA\`"
             echo "- \`$image:latest\`"
