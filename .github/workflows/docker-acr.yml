@@ -144,6 +144,11 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      # Tags pushed:
+      #   main-<UTC timestamp>-<short sha>  sortable; Flux image automation in
+      #                                     platform-gitops deploys the newest one
+      #   <full commit sha>                 exact lookup by commit
+      #   latest                            convenience for manual pulls
       - name: Push image to ACR
         env:
           ACR_NAME: ${{ vars.ACR_NAME }}
@@ -151,8 +156,14 @@ jobs:
           set -euo pipefail
           az acr login --name "$ACR_NAME"
           image="$ACR_NAME.azurecr.io/$IMAGE_NAME"
-          for tag in "$GITHUB_SHA" latest; do
+          release_tag="main-$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          for tag in "$release_tag" "$GITHUB_SHA" latest; do
             docker tag "$LOCAL_IMAGE" "$image:$tag"
             docker push "$image:$tag"
           done
-          echo "Pushed \`$image:$GITHUB_SHA\` and \`$image:latest\`" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "Pushed:"
+            echo "- \`$image:$release_tag\` (Flux deploys this one)"
+            echo "- \`$image:$GITHUB_SHA\`"
+            echo "- \`$image:latest\`"
+          } >> "$GITHUB_STEP_SUMMARY"
