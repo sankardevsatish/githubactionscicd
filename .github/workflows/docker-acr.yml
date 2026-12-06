@@ -1,12 +1,12 @@
 name: Build, test and push to ACR
 
-# Runs on every push to any branch (including the push a merge makes to main)
-# and on pull requests into main.
+# Runs on every push and on pull requests into main.
 #
-#   Build  ->  Test  ->  Push to ACR
+#   Build and test  ->  Push to ACR (main only)
 #
-# Other branches and pull requests: Build and Test only.
-# main: all three stages. Push uploads the exact image that Test checked.
+# The image is built and tested on the same runner, so nothing is passed
+# between jobs. On main, the push job builds it again for amd64 and arm64
+# and pushes it straight to ACR.
 on:
   push:
     branches: ["**"]
@@ -24,11 +24,10 @@ concurrency:
 env:
   IMAGE_NAME: kanyakumari-tourism
   LOCAL_IMAGE: kanyakumari-tourism:ci
-  IMAGE_ARTIFACT: docker-image
 
 jobs:
-  build:
-    name: Build image
+  test:
+    name: Build and test image
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -39,30 +38,6 @@ jobs:
 
       - name: Build image
         run: docker build --tag "$LOCAL_IMAGE" ./static-site
-
-      - name: Save image to a file
-        run: docker save "$LOCAL_IMAGE" | gzip > image.tar.gz
-
-      - name: Upload image for the next stages
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.IMAGE_ARTIFACT }}
-          path: image.tar.gz
-          retention-days: 1
-
-  test:
-    name: Test image
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Download image
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ env.IMAGE_ARTIFACT }}
-
-      - name: Load image
-        run: gunzip -c image.tar.gz | docker load
 
       - name: Start container
         run: docker run --detach --name site --publish 8080:8000 "$LOCAL_IMAGE"
@@ -132,8 +107,8 @@ jobs:
       # The image is pushed for two CPU types so it runs everywhere:
       #   linux/amd64  Intel/AMD machines, GitHub runners, most cloud VMs
       #   linux/arm64  Apple Silicon Macs (e.g. minikube) and ARM servers
-      # Build and Test above check the amd64 image; this step rebuilds the
-      # same commit for both platforms (ARM through QEMU emulation).
+      # The test job checks the amd64 image; this job rebuilds the same
+      # commit for both platforms (ARM through QEMU emulation).
       - name: Check out code
         uses: actions/checkout@v7
         with:
@@ -154,7 +129,7 @@ jobs:
 
       # Tags pushed:
       #   main-<UTC timestamp>-<short sha>  sortable; Flux image automation in
-      #                                     platform-gitops deploys the newest one
+      #                                     platform-devops deploys the newest one
       #   <full commit sha>                 exact lookup by commit
       #   latest                            convenience for manual pulls
       - name: Push image to ACR
